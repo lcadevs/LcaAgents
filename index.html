@@ -26,7 +26,7 @@ window.CONFIG = {
   // Procesamiento de facturas
   DIVIDIR_PDF_POR_PAGINA: true,     // cada página se lee por separado (más rápido y confiable)
   PROCESOS_SIMULTANEOS: 3,         // las páginas se reparten entre Gemini 3.5 y 3.1 Flash-Lite (~15 por minuto cada uno)
-  REINTENTOS_ERROR: 3,              // reintentos automáticos por página cuando falla la conexión o la IA (errores temporales)
+  REINTENTOS_ERROR: 5,              // reintentos automáticos por página cuando falla la conexión o la IA (errores temporales)
   REINTENTOS_LIMITE: 8,             // reintentos automáticos cuando todos los modelos están ocupados en el minuto (varios usuarios a la vez)
   TABLA_USO_MODELOS: "uso_modelos",
   NOMBRE_PLATAFORMA: "Agentes IA LCA",   // nombre que se ve en el login y en la barra superior
@@ -1623,8 +1623,8 @@ async function extraerArchivo(a) {
         || /Falta configurar|PUBLISHABLE_KEY|rechazó la llave|No autorizado|no soportado/i.test(msg);   // configuración: reintentar no sirve
       if (!definitivo && status !== 429 && fallos < C.REINTENTOS_ERROR) {
         fallos++;
-        const espera = [5, 15, 30][fallos - 1] || 30;
-        a.error = `${deRed ? "La función no respondió" : "Error temporal" + (status ? ` (${status})` : "")}: reintento ${fallos} de ${C.REINTENTOS_ERROR} en ${espera} s…`; dibujarArchivos();
+        const espera = [5, 15, 30, 60, 90][fallos - 1] || 90;   // ~3 minutos en total: una saturación de Google suele pasar en ese tiempo
+        a.error = `${deRed ? "La función no respondió" : status === 503 ? "Gemini está saturado" : "Error temporal" + (status ? ` (${status})` : "")}: reintento ${fallos} de ${C.REINTENTOS_ERROR} en ${espera} s…`; dibujarArchivos();
         if (deRed) calentarFuncion();
         await new Promise(res => setTimeout(res, espera * 1000));
         a.error = ""; dibujarArchivos(); continue;
@@ -1764,7 +1764,7 @@ async function calentarFuncion(esperar = false) {
 let capPend = null, capTimer = null;
 function cargarCapacidad() { clearTimeout(capPend); capPend = setTimeout(cargarCapacidadAhora, 400); }
 const nombreModelo = m => m.replace(/^gemini-/, "").replace(/-preview$/, "").replace(/-latest$/, "")
-  .replace(/flash-lite/, "Flash‑Lite").replace(/flash/, "Flash").replace(/pro/, "Pro").replace(/-/g, " ");
+  .replace(/flash-lite/, "Flash‑Lite").replace(/flash/, "Flash").replace(/pro/, "Pro").replace(/-/g, " ").replace(/ ([a-z])/g, (_, c) => " " + c.toUpperCase());
 function anillo(pct) {
   const r = 16, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct)) * c;
   return `<svg class="cap-anillo" viewBox="0 0 40 40" aria-hidden="true"><circle class="p" cx="20" cy="20" r="${r}"/>` +
